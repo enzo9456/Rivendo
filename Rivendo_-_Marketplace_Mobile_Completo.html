@@ -1,0 +1,1513 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Rivendo — Compra e vendi usato in modo semplice</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              DEFAULT: '#007782',
+              dark: '#005d66',
+              light: '#e5f3f4',
+              soft: '#f2f9fa'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Nasconde le scrollbar orizzontali nelle barre di categorie e azioni rapide */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    html, body {
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .safe-bottom {
+      padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+    }
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.5; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-drawer {
+      animation: slideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900 font-sans antialiased selection:bg-brand-light selection:text-brand">
+
+  <!-- TOAST NOTIFICHE (sempre non intercettante) -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[110] pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
+    <div id="toast-msg" class="bg-gray-900/95 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span>Pronto</span>
+    </div>
+  </div>
+
+  <!-- HEADER FISSO MOBILE-FIRST -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-gray-200/80 shadow-2xs">
+    <div class="max-w-6xl mx-auto px-3.5 sm:px-6 pt-3 pb-2.5">
+      <!-- Riga Superiore: Brand Rivendo + Stato Connessione Supabase + Bottone Pubblica -->
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <button type="button" onclick="switchTab('explore')" class="flex items-center gap-2.5 text-left focus:outline-none group min-w-0 cursor-pointer">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand to-emerald-600 flex items-center justify-center text-white shadow-xs group-active:scale-95 transition shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-xl font-extrabold tracking-tight text-brand leading-none">Rivendo</span>
+              <span id="syncBadge" onclick="event.stopPropagation(); syncListingsFromSupabase(true)" title="Tocca per risincronizzare con Supabase" class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 cursor-pointer select-none">
+                <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                <span id="syncText">Verifica...</span>
+              </span>
+            </div>
+            <span class="text-[10px] text-gray-400 font-medium block truncate">Mercatino dell'usato facile e veloce</span>
+          </div>
+        </button>
+
+        <button type="button" onclick="openSellModal()" class="bg-brand hover:bg-brand-dark active:scale-95 transition text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+          </svg>
+          <span>Pubblica</span>
+        </button>
+      </div>
+
+      <!-- Barra di Ricerca -->
+      <div class="relative">
+        <svg class="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 5.5 5.5a7.5 7.5 0 0 0 11.15 11.15Z"/>
+        </svg>
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Cerca su Rivendo (es. giacca, cuffie, libri...)"
+          oninput="handleSearch(this.value)"
+          class="w-full bg-gray-100 focus:bg-white border border-transparent focus:border-brand rounded-xl pl-10 pr-9 py-2.5 text-sm outline-none transition placeholder:text-gray-400"
+        />
+        <button id="clearSearchBtn" type="button" onclick="clearSearch()" aria-label="Cancella ricerca" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1.5 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra Filtri Categoria + Ordinamento -->
+    <div id="filterBar" class="bg-white border-t border-gray-100">
+      <div class="max-w-6xl mx-auto px-3.5 sm:px-6 py-2 flex items-center justify-between gap-2">
+        <div id="categoryChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 flex-1">
+          <!-- Generato via JS -->
+        </div>
+        <div class="shrink-0">
+          <select id="sortSelect" onchange="handleSort(this.value)" aria-label="Ordina annunci" class="text-xs font-semibold bg-gray-100 text-gray-700 rounded-xl px-2.5 py-2 outline-none focus:ring-2 focus:ring-brand/30 border-none cursor-pointer">
+            <option value="newest">Più recenti</option>
+            <option value="price_asc">Prezzo: crescente</option>
+            <option value="price_desc">Prezzo: decrescente</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENUTO PRINCIPALE -->
+  <main class="max-w-6xl mx-auto px-3.5 sm:px-6 pt-3.5 pb-24 relative z-10">
+
+    <!-- Banner diagnostico opzionale se si usa il fallback locale/demo -->
+    <div id="fallbackNotice" class="hidden mb-3 bg-amber-50/90 border border-amber-200 text-amber-900 rounded-2xl px-3.5 py-2.5 text-xs flex items-center justify-between gap-2">
+      <div class="leading-snug">
+        <strong class="font-bold">Modalità dimostrativa/locale:</strong> <span id="fallbackReason">Stai visualizzando annunci di esempio o salvati in locale.</span>
+      </div>
+      <button type="button" onclick="syncListingsFromSupabase(true)" class="shrink-0 font-bold text-amber-900 underline px-2 py-1 cursor-pointer">Riprova</button>
+    </div>
+
+    <!-- TAB 1: ESPLORA -->
+    <section id="view-explore">
+      <div class="flex items-center justify-between mb-3">
+        <h1 id="exploreTitle" class="text-sm font-bold text-gray-700">Annunci disponibili</h1>
+        <span id="itemsCount" class="text-xs font-medium text-gray-400">0 annunci</span>
+      </div>
+
+      <div id="productsGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+        <!-- Schede generate via JS -->
+      </div>
+
+      <div id="emptyExplore" class="hidden text-center py-14 px-4 bg-white rounded-2xl border border-gray-100 mt-2">
+        <div class="w-14 h-14 bg-brand-light rounded-full flex items-center justify-center mx-auto mb-3 text-brand">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 5.5 5.5a7.5 7.5 0 0 0 11.15 11.15Z"/>
+          </svg>
+        </div>
+        <h3 class="text-base font-bold text-gray-800">Nessun annuncio trovato</h3>
+        <p class="text-sm text-gray-500 mt-1 mb-4">Prova a modificare i filtri o pubblica subito il primo articolo in questa categoria.</p>
+        <button type="button" onclick="resetFilters()" class="text-sm font-semibold text-white bg-brand px-4 py-2.5 rounded-xl shadow-xs cursor-pointer">Mostra tutti gli annunci</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: PREFERITI -->
+    <section id="view-favorites" class="hidden">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold text-gray-900">I tuoi Preferiti</h2>
+        <span id="favCountText" class="text-xs font-medium text-gray-500">0 salvati</span>
+      </div>
+      <div id="favoritesGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4"></div>
+      <div id="emptyFavorites" class="hidden text-center py-16 px-4 bg-white rounded-2xl border border-gray-100">
+        <div class="w-14 h-14 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-3 text-rose-500">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"/>
+          </svg>
+        </div>
+        <h3 class="text-base font-bold text-gray-800">Nessun preferito salvato</h3>
+        <p class="text-sm text-gray-500 mt-1 mb-4">Tocca il cuore su un annuncio per ritrovarlo qui in qualsiasi momento.</p>
+        <button type="button" onclick="switchTab('explore')" class="text-sm font-semibold text-white bg-brand px-5 py-2.5 rounded-xl cursor-pointer">Vai a Esplora</button>
+      </div>
+    </section>
+
+    <!-- TAB 3: CHAT E OFFERTE -->
+    <section id="view-messages" class="hidden">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold text-gray-900">Chat e Offerte</h2>
+        <span class="text-xs text-gray-400">Conversazioni</span>
+      </div>
+      <div id="chatsList" class="space-y-2.5"></div>
+      <div id="emptyMessages" class="hidden text-center py-16 px-4 bg-white rounded-2xl border border-gray-100">
+        <div class="w-14 h-14 bg-brand-light rounded-full flex items-center justify-center mx-auto mb-3 text-brand">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z"/>
+          </svg>
+        </div>
+        <h3 class="text-base font-bold text-gray-800">Nessuna chat attiva</h3>
+        <p class="text-sm text-gray-500 mt-1 mb-4">Apri un annuncio e tocca "Fai un'offerta" o "Contatta il venditore" per iniziare.</p>
+        <button type="button" onclick="switchTab('explore')" class="text-sm font-semibold text-white bg-brand px-5 py-2.5 rounded-xl cursor-pointer">Sfoglia annunci</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- BARRA DI NAVIGAZIONE INFERIORE FISSA -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-gray-200 safe-bottom">
+    <div class="max-w-md mx-auto grid grid-cols-4 h-15 pt-1">
+      <button type="button" onclick="switchTab('explore')" id="nav-explore" class="flex flex-col items-center justify-center gap-0.5 text-brand font-bold py-1.5 cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/>
+        </svg>
+        <span class="text-[11px]">Esplora</span>
+      </button>
+
+      <button type="button" onclick="switchTab('favorites')" id="nav-favorites" class="relative flex flex-col items-center justify-center gap-0.5 text-gray-500 hover:text-gray-800 py-1.5 cursor-pointer">
+        <div class="relative">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"/>
+          </svg>
+          <span id="favBadge" class="hidden absolute -top-1.5 -right-2.5 bg-rose-500 text-white text-[10px] font-bold min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">0</span>
+        </div>
+        <span class="text-[11px]">Preferiti</span>
+      </button>
+
+      <button type="button" onclick="openSellModal()" id="nav-sell" class="flex flex-col items-center justify-center gap-0.5 text-gray-500 hover:text-brand py-1.5 cursor-pointer">
+        <div class="w-6 h-6 rounded-full bg-brand-light text-brand flex items-center justify-center">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+          </svg>
+        </div>
+        <span class="text-[11px] font-medium">Pubblica</span>
+      </button>
+
+      <button type="button" onclick="switchTab('messages')" id="nav-messages" class="relative flex flex-col items-center justify-center gap-0.5 text-gray-500 hover:text-gray-800 py-1.5 cursor-pointer">
+        <div class="relative">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z"/>
+          </svg>
+          <span id="msgBadge" class="hidden absolute -top-1.5 -right-2.5 bg-brand text-white text-[10px] font-bold min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">0</span>
+        </div>
+        <span class="text-[11px]">Chat</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MODALE DETTAGLIO ANNUNCIO (hidden quando chiuso: zero intercettazione del tocco) -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50">
+    <div onclick="closeDetailModal()" class="fixed inset-0 bg-black/50 backdrop-blur-xs"></div>
+    <div class="fixed inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center pointer-events-none">
+      <div class="pointer-events-auto bg-white w-full sm:max-w-lg sm:rounded-2xl rounded-t-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-drawer">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div id="detailSellerAvatar" class="w-8 h-8 rounded-full bg-brand-light text-brand font-bold text-xs flex items-center justify-center shrink-0">R</div>
+            <div class="min-w-0">
+              <p id="detailSellerName" class="text-xs font-bold text-gray-800 truncate">Venditore</p>
+              <p id="detailMetaLine" class="text-[11px] text-gray-400 truncate">Categoria • Pubblicato di recente</p>
+            </div>
+          </div>
+          <button type="button" onclick="closeDetailModal()" aria-label="Chiudi dettaglio" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 shrink-0 cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="overflow-y-auto flex-1">
+          <div class="relative aspect-[4/3] bg-gray-100">
+            <img id="detailImg" src="" alt="" onerror="this.onerror=null;this.src='https://placehold.co/600x450/e5f3f4/007782?text=Rivendo';" class="w-full h-full object-cover" />
+            <span id="detailCategoryBadge" class="absolute bottom-3 left-3 bg-black/65 backdrop-blur-xs text-white text-xs font-semibold px-3 py-1 rounded-xl">Categoria</span>
+          </div>
+
+          <div class="p-4 sm:p-5 space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <p id="detailPrice" class="text-2xl font-extrabold text-gray-900">0,00 €</p>
+                <p id="detailTotalBuyer" class="text-xs font-bold text-brand mt-0.5">Totale acquisto (con 5%): 0,00 €</p>
+                <p class="text-[11px] text-emerald-700 font-medium mt-0.5">Stile Vinted: l'acquirente paga la commissione/protezione del 5%, il venditore incassa il prezzo articolo</p>
+              </div>
+              <button type="button" id="detailFavBtn" onclick="toggleDetailFavorite()" class="p-2.5 rounded-xl border border-gray-200 hover:bg-gray-50 flex items-center gap-1.5 text-xs font-semibold transition shrink-0 cursor-pointer">
+                <svg id="detailFavIcon" class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"/>
+                </svg>
+                <span id="detailFavLabel">Salva</span>
+              </button>
+            </div>
+
+            <div>
+              <h2 id="detailTitle" class="text-lg font-bold text-gray-900 leading-snug">Titolo articolo</h2>
+              <div class="mt-2">
+                <span id="detailConditionBadge" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700">Ottimo</span>
+              </div>
+            </div>
+
+            <div class="border-t border-gray-100 pt-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-1.5">Descrizione</h3>
+              <p id="detailDesc" class="text-sm text-gray-700 leading-relaxed whitespace-pre-line">Nessuna descrizione aggiuntiva.</p>
+            </div>
+
+            <!-- Riepilogo Commissione 5% -->
+            <div class="bg-brand-soft border border-brand-light rounded-2xl p-3.5 space-y-1.5 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-gray-600 font-medium">Prezzo articolo</span>
+                <span id="detailSummaryBase" class="font-bold text-gray-900">0,00 €</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-gray-600 font-medium">Commissione servizio / protezione acquisti (5%)</span>
+                <span id="detailSummaryFee" class="font-bold text-brand">+0,00 €</span>
+              </div>
+              <div class="border-t border-brand-light pt-1.5 flex items-center justify-between text-sm">
+                <span class="font-bold text-gray-900">Totale acquisto</span>
+                <span id="detailSummaryTotal" class="font-extrabold text-brand">0,00 €</span>
+              </div>
+              <div class="flex items-center justify-between text-[11px] text-emerald-800 pt-0.5">
+                <span>Stima incasso venditore</span>
+                <span id="detailSummarySeller" class="font-bold">0,00 €</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3.5 border-t border-gray-100 bg-white flex items-center gap-2 shrink-0 safe-bottom">
+          <button type="button" onclick="openChatFromDetail(true)" class="flex-1 border-2 border-brand text-brand hover:bg-brand-soft active:scale-[0.99] transition font-bold text-xs sm:text-sm py-3 px-3 rounded-xl cursor-pointer">
+            Fai un'offerta
+          </button>
+          <button type="button" onclick="openChatFromDetail(false)" class="flex-1 bg-brand hover:bg-brand-dark active:scale-[0.99] transition text-white font-bold text-xs sm:text-sm py-3 px-3 rounded-xl shadow-xs cursor-pointer">
+            Contatta il venditore
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE PUBBLICA NUOVO ANNUNCIO (hidden quando chiuso: zero intercettazione del tocco) -->
+  <div id="sellModal" class="hidden fixed inset-0 z-50">
+    <div onclick="closeSellModal()" class="fixed inset-0 bg-black/50 backdrop-blur-xs"></div>
+    <div class="fixed inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center pointer-events-none">
+      <div class="pointer-events-auto bg-white w-full sm:max-w-lg sm:rounded-2xl rounded-t-3xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden animate-drawer">
+        <div class="flex items-center justify-between px-4 py-3.5 border-b border-gray-100 shrink-0">
+          <h2 class="text-base font-extrabold text-gray-900">Pubblica un annuncio</h2>
+          <button type="button" onclick="closeSellModal()" aria-label="Chiudi modulo" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        <form id="sellForm" onsubmit="submitNewItem(event)" class="overflow-y-auto p-4 sm:p-5 space-y-4 flex-1">
+          <!-- Upload Foto -->
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1.5">Foto dell'articolo</label>
+            <div class="relative border-2 border-dashed border-gray-300 hover:border-brand rounded-2xl p-4 text-center bg-gray-50 transition">
+              <input type="file" id="photoInput" accept="image/*" onchange="handlePhotoUpload(event)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+
+              <div id="photoPlaceholder" class="py-2.5">
+                <div class="w-11 h-11 rounded-full bg-brand-light text-brand flex items-center justify-center mx-auto mb-2">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z"/>
+                  </svg>
+                </div>
+                <p class="text-sm font-bold text-brand">Scatta una foto o scegli dalla galleria</p>
+                <p class="text-xs text-gray-400 mt-0.5">Caricamento su Supabase Storage (immagini-annunci)</p>
+              </div>
+
+              <div id="photoPreviewWrap" class="hidden relative">
+                <img id="photoPreviewImg" src="" alt="Anteprima foto" class="max-h-48 mx-auto rounded-xl object-contain shadow-xs" />
+                <p id="photoFileMeta" class="text-[11px] text-gray-500 mt-1.5"></p>
+                <span class="inline-block mt-1 text-xs text-brand font-semibold">Tocca per cambiare foto</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Titolo -->
+          <div>
+            <label for="itemTitle" class="block text-xs font-bold text-gray-700 mb-1">Titolo *</label>
+            <input id="itemTitle" type="text" required placeholder="Es. Giacca in denim taglia M" class="w-full border border-gray-300 focus:border-brand rounded-xl px-3.5 py-2.5 text-sm outline-none" />
+          </div>
+
+          <!-- Prezzo & Categoria -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="itemPrice" class="block text-xs font-bold text-gray-700 mb-1">Prezzo articolo (€) *</label>
+              <input id="itemPrice" type="number" step="0.50" min="0.50" max="99999" required placeholder="25.00" oninput="updateSellFeePreview()" class="w-full border border-gray-300 focus:border-brand rounded-xl px-3.5 py-2.5 text-sm outline-none" />
+            </div>
+            <div>
+              <label for="itemCategory" class="block text-xs font-bold text-gray-700 mb-1">Categoria *</label>
+              <select id="itemCategory" class="w-full border border-gray-300 focus:border-brand rounded-xl px-3 py-2.5 text-sm outline-none bg-white cursor-pointer">
+                <option value="Abbigliamento">Abbigliamento</option>
+                <option value="Elettronica">Elettronica</option>
+                <option value="Casa & Giardino">Casa &amp; Giardino</option>
+                <option value="Libri">Libri</option>
+                <option value="Sport">Sport</option>
+                <option value="Altro">Altro</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Condizione & Venditore -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="itemCondition" class="block text-xs font-bold text-gray-700 mb-1">Condizione *</label>
+              <select id="itemCondition" class="w-full border border-gray-300 focus:border-brand rounded-xl px-3 py-2.5 text-sm outline-none bg-white cursor-pointer">
+                <option value="Nuovo con cartellino">Nuovo con cartellino</option>
+                <option value="Ottimo" selected>Ottimo</option>
+                <option value="Buono">Buono</option>
+                <option value="Accettabile">Accettabile</option>
+              </select>
+            </div>
+            <div>
+              <label for="itemSeller" class="block text-xs font-bold text-gray-700 mb-1">Il tuo nome / nickname</label>
+              <input id="itemSeller" type="text" placeholder="Utente Rivendo" class="w-full border border-gray-300 focus:border-brand rounded-xl px-3.5 py-2.5 text-sm outline-none" />
+            </div>
+          </div>
+
+          <!-- Descrizione -->
+          <div>
+            <label for="itemDesc" class="block text-xs font-bold text-gray-700 mb-1">Descrizione</label>
+            <textarea id="itemDesc" rows="3" placeholder="Taglia, difetti, note sul funzionamento o consegna..." class="w-full border border-gray-300 focus:border-brand rounded-xl px-3.5 py-2.5 text-sm outline-none resize-none"></textarea>
+          </div>
+
+          <!-- Riepilogo Commissione 5% in tempo reale -->
+          <div id="sellFeeBox" class="bg-gray-50 border border-gray-200/90 rounded-2xl p-3.5 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-gray-600 font-medium">Prezzo articolo</span>
+              <span id="sellPreviewBase" class="font-bold text-gray-900">0,00 €</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-gray-600 font-medium">Commissione servizio / protezione acquisti (5%)</span>
+              <span id="sellPreviewFee" class="font-bold text-brand">+0,00 €</span>
+            </div>
+            <div class="border-t border-gray-200 pt-1.5 flex items-center justify-between text-sm">
+              <span class="font-bold text-gray-900">Totale acquisto</span>
+              <span id="sellPreviewTotal" class="font-extrabold text-brand">0,00 €</span>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-emerald-800 bg-emerald-50/80 px-2.5 py-1.5 rounded-xl mt-1">
+              <span>Stima incasso venditore</span>
+              <span id="sellPreviewSeller" class="font-extrabold">0,00 €</span>
+            </div>
+            <p class="text-[11px] text-gray-500 leading-snug pt-0.5">
+              Come su Vinted, l'acquirente paga il prezzo base più la commissione/protezione del 5%, mentre tu incassi il prezzo dell'articolo.
+            </p>
+          </div>
+
+          <!-- Messaggio feedback pubblicazione -->
+          <div id="publishStatusBox" class="hidden text-xs rounded-xl p-3 bg-gray-100 text-gray-700"></div>
+
+          <div class="pt-1 safe-bottom">
+            <button id="publishSubmitBtn" type="submit" class="w-full bg-brand hover:bg-brand-dark active:scale-[0.99] disabled:opacity-60 transition text-white font-bold text-sm py-3.5 rounded-xl shadow-sm flex items-center justify-center gap-2 cursor-pointer">
+              <span id="publishBtnLabel">Pubblica annuncio</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE CHAT E OFFERTE (hidden quando chiuso: zero intercettazione del tocco) -->
+  <div id="chatModal" class="hidden fixed inset-0 z-50">
+    <div onclick="closeChatModal()" class="fixed inset-0 bg-black/50 backdrop-blur-xs"></div>
+    <div class="fixed inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center pointer-events-none">
+      <div class="pointer-events-auto bg-white w-full sm:max-w-md sm:rounded-2xl rounded-t-3xl h-[86vh] sm:h-[620px] flex flex-col shadow-2xl overflow-hidden animate-drawer">
+        <div class="px-4 py-3 border-b border-gray-200 flex items-center justify-between bg-white shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img id="chatItemThumb" src="" alt="" onerror="this.onerror=null;this.src='https://placehold.co/100x100/e5f3f4/007782?text=R';" class="w-10 h-10 rounded-xl object-cover bg-gray-100 shrink-0" />
+            <div class="min-w-0">
+              <p id="chatSellerName" class="text-sm font-bold text-gray-900 truncate">Venditore</p>
+              <p id="chatItemTitle" class="text-xs text-brand font-medium truncate">Articolo • 0,00 €</p>
+            </div>
+          </div>
+          <button type="button" onclick="closeChatModal()" aria-label="Chiudi chat" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 shrink-0 cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="chatMessagesBox" class="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50"></div>
+
+        <!-- Riepilogo Offerta / Commissione 5% in Chat -->
+        <div id="chatOfferSummary" class="px-3.5 py-2 bg-brand-soft/80 border-t border-brand-light text-[11px] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 shrink-0">
+          <span class="text-gray-700">Prezzo: <strong id="chatSumBase" class="text-gray-900">0,00 €</strong></span>
+          <span class="text-gray-700">+5% (<strong id="chatSumFee" class="text-brand">0,00 €</strong>)</span>
+          <span class="text-gray-900 font-bold">Totale: <strong id="chatSumTotal" class="text-brand">0,00 €</strong></span>
+          <span class="text-emerald-800 font-semibold">Incasso venditore: <strong id="chatSumSeller">0,00 €</strong></span>
+        </div>
+
+        <div class="px-3 py-2 bg-white border-t border-gray-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+          <button type="button" onclick="sendQuickOffer()" class="text-xs font-semibold bg-brand-light text-brand px-3 py-1.5 rounded-full shrink-0 hover:bg-brand/15 transition cursor-pointer">
+            Proponi -15%
+          </button>
+          <button type="button" onclick="sendQuickMessage('Ciao! È ancora disponibile?')" class="text-xs font-medium bg-gray-100 text-gray-700 px-3 py-1.5 rounded-full shrink-0 hover:bg-gray-200 transition cursor-pointer">
+            È disponibile?
+          </button>
+          <button type="button" onclick="sendQuickMessage('Il prezzo è trattabile?')" class="text-xs font-medium bg-gray-100 text-gray-700 px-3 py-1.5 rounded-full shrink-0 hover:bg-gray-200 transition cursor-pointer">
+            Prezzo trattabile?
+          </button>
+        </div>
+
+        <form onsubmit="handleChatSubmit(event)" class="p-3 bg-white border-t border-gray-200 flex items-center gap-2 shrink-0 safe-bottom">
+          <input id="chatInput" type="text" placeholder="Scrivi un messaggio o un'offerta..." class="flex-1 bg-gray-100 focus:bg-white border border-transparent focus:border-brand rounded-full px-4 py-2.5 text-sm outline-none" />
+          <button type="submit" aria-label="Invia messaggio" class="bg-brand hover:bg-brand-dark active:scale-95 text-white w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =====================================================================
+    // 1. CONFIGURAZIONE SUPABASE (URL RIPULITO DA /rest/v1/ + CHIAVE PUBBLICA)
+    // =====================================================================
+    const RAW_SUPABASE_URL = 'https://jhqwddstglzgejxwlnvw.supabase.co';
+    const SUPABASE_URL = RAW_SUPABASE_URL.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+    const SUPABASE_ANON_KEY = 'sb_publishable_trGnPL5PN63dAyal1oKt7Q_WN356n7z';
+
+    const SUPABASE_TABLE = 'annunci';
+    const SUPABASE_BUCKET = 'immagini-annunci';
+
+    // Chiavi localStorage per preferiti, chat e fallback locale/demo
+    const STORAGE_KEYS = {
+      FAVORITES: 'rivendo_favorites_v1',
+      CHATS: 'rivendo_chats_v1',
+      LOCAL_ITEMS: 'rivendo_local_items_v1'
+    };
+
+    const CATEGORIES = ['Tutti', 'Abbigliamento', 'Elettronica', 'Casa & Giardino', 'Libri', 'Sport', 'Altro'];
+
+    // Annunci dimostrativi usati solo se Supabase non è raggiungibile o la tabella è vuota/protetta
+    const DEMO_ITEMS = [
+      {
+        id: 'demo-1',
+        title: 'Giacca in denim vintage lavaggio medio',
+        price: 28,
+        category: 'Abbigliamento',
+        condition: 'Ottimo',
+        description: 'Giacca in jeans resistente, bottoni metallici intatti, vestibilità comoda taglia M. Perfetta per la mezza stagione.',
+        image_url: 'https://placehold.co/600x600/e5f3f4/007782?text=Giacca+Denim',
+        seller: 'Giulia R.',
+        created_at: new Date(Date.now() - 1000 * 60 * 35).toISOString()
+      },
+      {
+        id: 'demo-2',
+        title: 'Cuffie wireless over-ear con custodia',
+        price: 45,
+        category: 'Elettronica',
+        condition: 'Nuovo con cartellino',
+        description: 'Mai usate, complete di cavo di ricarica e custodia rigida. Ottima autonomia e audio pulito.',
+        image_url: 'https://placehold.co/600x600/e5f3f4/007782?text=Cuffie+Wireless',
+        seller: 'Marco B.',
+        created_at: new Date(Date.now() - 1000 * 60 * 140).toISOString()
+      },
+      {
+        id: 'demo-3',
+        title: 'Lampada da tavolo in ceramica bianca',
+        price: 19,
+        category: 'Casa & Giardino',
+        condition: 'Ottimo',
+        description: 'Base in ceramica opaca e paralume in tessuto chiaro. Dona una luce calda a scrivania o comodino.',
+        image_url: 'https://placehold.co/600x600/e5f3f4/007782?text=Lampada+Casa',
+        seller: 'Elena M.',
+        created_at: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString()
+      },
+      {
+        id: 'demo-4',
+        title: 'Romanzi tascabili — pacchetto 3 libri',
+        price: 12,
+        category: 'Libri',
+        condition: 'Buono',
+        description: 'Tre romanzi letti una sola volta, pagine senza sottolineature, lievi segni d’uso sugli angoli.',
+        image_url: 'https://placehold.co/600x600/e5f3f4/007782?text=Libri+Usati',
+        seller: 'Davide L.',
+        created_at: new Date(Date.now() - 1000 * 60 * 60 * 19).toISOString()
+      }
+    ];
+
+    // =====================================================================
+    // 2. STATO APPLICAZIONE
+    // =====================================================================
+    const state = {
+      items: [],
+      favorites: [],
+      chats: {},
+      activeTab: 'explore',
+      selectedCategory: 'Tutti',
+      searchQuery: '',
+      sortBy: 'newest',
+      currentDetailId: null,
+      currentChatItemId: null,
+      selectedFile: null,
+      previewDataUrl: '',
+      syncStatus: 'checking'
+    };
+
+    function safeStorageGet(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (err) {
+        return fallback;
+      }
+    }
+
+    function safeStorageSet(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (err) {
+        // Ignora eventuali limiti di quota storage del browser
+      }
+    }
+
+    function loadPersistedUserData() {
+      const favs = safeStorageGet(STORAGE_KEYS.FAVORITES, []);
+      state.favorites = Array.isArray(favs) ? favs : [];
+      const chats = safeStorageGet(STORAGE_KEYS.CHATS, {});
+      state.chats = chats && typeof chats === 'object' ? chats : {};
+    }
+
+    function saveFavorites() {
+      safeStorageSet(STORAGE_KEYS.FAVORITES, state.favorites);
+    }
+
+    function saveChats() {
+      safeStorageSet(STORAGE_KEYS.CHATS, state.chats);
+    }
+
+    function getLocalFallbackItems() {
+      const saved = safeStorageGet(STORAGE_KEYS.LOCAL_ITEMS, null);
+      if (Array.isArray(saved) && saved.length > 0) {
+        return saved;
+      }
+      return [...DEMO_ITEMS];
+    }
+
+    function saveLocalFallbackItems(items) {
+      safeStorageSet(STORAGE_KEYS.LOCAL_ITEMS, items);
+    }
+
+    // =====================================================================
+    // 3. LIVELLO DI INTEGRAZIONE SUPABASE (REST + STORAGE)
+    // =====================================================================
+    function setSyncBadge(status, reasonText = '') {
+      state.syncStatus = status;
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncText');
+      const notice = document.getElementById('fallbackNotice');
+      const reasonEl = document.getElementById('fallbackReason');
+
+      if (status === 'synced') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+        text.textContent = 'Supabase OK';
+        notice.classList.add('hidden');
+      } else if (status === 'checking') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+        text.textContent = 'Sincronizzo...';
+      } else {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+        text.textContent = 'Locale / Demo';
+        reasonEl.textContent = reasonText || 'Impossibile leggere o scrivere su Supabase; uso dati locali/demo.';
+        notice.classList.remove('hidden');
+      }
+    }
+
+    function mapDbRowToItem(row) {
+      return {
+        id: String(row.id ?? ('row-' + Math.random().toString(36).slice(2, 9))),
+        title: row.titolo || row.title || 'Articolo senza titolo',
+        price: Number(row.prezzo ?? row.price ?? 0) || 0,
+        category: row.categoria || row.category || 'Altro',
+        condition: row.condizione || row.condition || 'Buono',
+        description: row.descrizione || row.description || '',
+        image_url: row.immagine_url || row.image_url || '',
+        seller: row.venditore || row.seller || 'Utente Rivendo',
+        created_at: row.created_at || new Date().toISOString()
+      };
+    }
+
+    async function syncListingsFromSupabase(showFeedbackToast = false) {
+      setSyncBadge('checking');
+      const endpoint = `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?select=*&order=created_at.desc`;
+
+      try {
+        const res = await fetch(endpoint, {
+          method: 'GET',
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+            'Accept': 'application/json'
+          }
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(`HTTP ${res.status}: ${errText || 'Errore lettura tabella'}`);
+        }
+
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length > 0) {
+          state.items = rows.map(mapDbRowToItem);
+          saveLocalFallbackItems(state.items);
+          setSyncBadge('synced');
+          refreshAllViews();
+          if (showFeedbackToast) showToast('Annunci sincronizzati con Supabase');
+        } else {
+          const localSaved = safeStorageGet(STORAGE_KEYS.LOCAL_ITEMS, null);
+          state.items = (Array.isArray(localSaved) && localSaved.length > 0) ? localSaved : [...DEMO_ITEMS];
+          setSyncBadge('synced');
+          refreshAllViews();
+          if (showFeedbackToast) showToast('Connesso a Supabase (nessun annuncio aDB)');
+        }
+      } catch (err) {
+        console.warn('Fallback locale/demo attivato:', err);
+        state.items = getLocalFallbackItems();
+        setSyncBadge(
+          'offline-fallback',
+          `Connessione Supabase non riuscita (${err.message}). Mostro annunci locali/demo.`
+        );
+        refreshAllViews();
+        if (showFeedbackToast) showToast('Modalità locale/demo attiva');
+      }
+    }
+
+    async function uploadImageToSupabaseStorage(file) {
+      const ext = (file.name && file.name.includes('.'))
+        ? file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '')
+        : 'jpg';
+      const safeExt = ext || 'jpg';
+      const filePath = `annunci/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+      const uploadUrl = `${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${filePath}`;
+
+      const res = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': file.type || 'application/octet-stream',
+          'x-upsert': 'true'
+        },
+        body: file
+      });
+
+      if (!res.ok) {
+        const errBody = await res.text();
+        throw new Error(`Storage ${res.status}: ${errBody || 'Upload fallito'}`);
+      }
+
+      return `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${filePath}`;
+    }
+
+    async function insertListingIntoSupabase(payload) {
+      const insertUrl = `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}`;
+      const res = await fetch(insertUrl, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=representation'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const errBody = await res.text();
+        throw new Error(`DB ${res.status}: ${errBody || 'Inserimento fallito'}`);
+      }
+
+      const data = await res.json();
+      const createdRow = Array.isArray(data) && data[0] ? data[0] : { ...payload, id: 'sb-' + Date.now(), created_at: new Date().toISOString() };
+      return mapDbRowToItem(createdRow);
+    }
+
+    // =====================================================================
+    // 4. CALCOLO COMMISSIONE 5% E FORMATTAZIONE
+    // =====================================================================
+    const SERVICE_FEE_RATE = 0.05;
+
+    function roundEuro(val) {
+      const num = Number(val);
+      if (!Number.isFinite(num) || num <= 0) return 0;
+      return Math.round((num + Number.EPSILON) * 100) / 100;
+    }
+
+    function calculatePricingBreakdown(basePrice) {
+      const base = roundEuro(basePrice);
+      const fee = roundEuro(base * SERVICE_FEE_RATE);
+      const buyerTotal = roundEuro(base + fee);
+      const sellerPayout = base;
+      return { base, fee, buyerTotal, sellerPayout };
+    }
+
+    function formatPrice(val) {
+      return roundEuro(val).toLocaleString('it-IT', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }) + ' €';
+    }
+
+    function getConditionBadgeClass(condition) {
+      if (condition === 'Nuovo con cartellino') {
+        return 'bg-emerald-50 text-emerald-700 border border-emerald-200/70';
+      }
+      if (condition === 'Ottimo') {
+        return 'bg-teal-50 text-brand border border-teal-200/70';
+      }
+      if (condition === 'Buono') {
+        return 'bg-amber-50 text-amber-700 border border-amber-200/70';
+      }
+      return 'bg-gray-100 text-gray-700 border border-gray-200/70';
+    }
+
+    function formatRelativeDate(isoString) {
+      const ts = Date.parse(isoString);
+      if (Number.isNaN(ts)) return 'Di recente';
+      const diffMins = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+      if (diffMins < 1) return 'Adesso';
+      if (diffMins < 60) return `${diffMins} min fa`;
+      const diffHours = Math.floor(diffMins / 60);
+      if (diffHours < 24) return `${diffHours} ore fa`;
+      const diffDays = Math.floor(diffHours / 24);
+      return diffDays === 1 ? 'Ieri' : `${diffDays} giorni fa`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-msg');
+      toastMsg.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>${escapeHtml(message)}</span>`;
+      toast.classList.remove('opacity-0', '-translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2600);
+    }
+
+    // =====================================================================
+    // 5. FILTRI, RICERCA, ORDINAMENTO E RENDERING
+    // =====================================================================
+    function renderCategoryChips() {
+      const container = document.getElementById('categoryChips');
+      container.innerHTML = CATEGORIES.map(cat => {
+        const active = state.selectedCategory === cat;
+        return `
+          <button
+            type="button"
+            onclick="selectCategory('${escapeHtml(cat)}')"
+            class="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition cursor-pointer ${
+              active
+                ? 'bg-brand text-white shadow-xs'
+                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+            }"
+          >
+            ${escapeHtml(cat)}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function getFilteredAndSortedItems() {
+      let list = [...state.items];
+
+      if (state.selectedCategory !== 'Tutti') {
+        list = list.filter(item => item.category === state.selectedCategory);
+      }
+
+      if (state.searchQuery.trim() !== '') {
+        const q = state.searchQuery.toLowerCase().trim();
+        list = list.filter(item =>
+          item.title.toLowerCase().includes(q) ||
+          item.description.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q) ||
+          item.seller.toLowerCase().includes(q) ||
+          item.condition.toLowerCase().includes(q)
+        );
+      }
+
+      if (state.sortBy === 'price_asc') {
+        list.sort((a, b) => a.price - b.price);
+      } else if (state.sortBy === 'price_desc') {
+        list.sort((a, b) => b.price - a.price);
+      } else {
+        list.sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0));
+      }
+
+      return list;
+    }
+
+    function createCardHTML(item) {
+      const isFav = state.favorites.includes(item.id);
+      const fallbackUrl = `https://placehold.co/600x600/e5f3f4/007782?text=${encodeURIComponent(item.category)}`;
+      const imgSrc = item.image_url || fallbackUrl;
+      const pricing = calculatePricingBreakdown(item.price);
+
+      return `
+        <article class="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-2xs hover:shadow-md transition flex flex-col group">
+          <div class="relative aspect-square bg-gray-100 overflow-hidden cursor-pointer" onclick="openDetailModal('${escapeHtml(item.id)}')">
+            <img
+              src="${escapeHtml(imgSrc)}"
+              alt="${escapeHtml(item.title)}"
+              loading="lazy"
+              onerror="this.onerror=null;this.src='${fallbackUrl}';"
+              class="w-full h-full object-cover group-hover:scale-103 transition duration-300"
+            />
+            <span class="absolute top-2 left-2 bg-white/90 backdrop-blur-xs text-gray-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg shadow-2xs">
+              ${escapeHtml(item.category)}
+            </span>
+            <button
+              type="button"
+              onclick="event.stopPropagation(); toggleFavorite('${escapeHtml(item.id)}')"
+              aria-label="Salva nei preferiti"
+              class="absolute bottom-2 right-2 bg-white/95 backdrop-blur-xs hover:bg-white p-1.5 rounded-full shadow-xs transition active:scale-90 cursor-pointer"
+            >
+              <svg class="w-4 h-4 ${isFav ? 'text-rose-500 fill-rose-500' : 'text-gray-500'}" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="p-2.5 flex-1 flex flex-col justify-between cursor-pointer" onclick="openDetailModal('${escapeHtml(item.id)}')">
+            <div>
+              <p class="text-base font-extrabold text-gray-900 leading-tight">${formatPrice(pricing.base)}</p>
+              <p class="text-[10px] font-semibold text-brand mt-0.5">Tot. acquisto: ${formatPrice(pricing.buyerTotal)} (+5%)</p>
+              <h3 class="text-xs font-medium text-gray-800 mt-1 line-clamp-2 leading-snug">${escapeHtml(item.title)}</h3>
+              <span class="inline-block mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-md ${getConditionBadgeClass(item.condition)}">
+                ${escapeHtml(item.condition)}
+              </span>
+            </div>
+            <p class="text-[10px] text-gray-400 mt-2 truncate">${escapeHtml(item.seller)} • ${formatRelativeDate(item.created_at)}</p>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderExplore() {
+      const list = getFilteredAndSortedItems();
+      const grid = document.getElementById('productsGrid');
+      const empty = document.getElementById('emptyExplore');
+      const countEl = document.getElementById('itemsCount');
+      const titleEl = document.getElementById('exploreTitle');
+
+      countEl.textContent = `${list.length} ${list.length === 1 ? 'annuncio' : 'annunci'}`;
+      titleEl.textContent = state.selectedCategory === 'Tutti' ? 'Annunci disponibili' : state.selectedCategory;
+
+      if (list.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+      } else {
+        empty.classList.add('hidden');
+        grid.innerHTML = list.map(createCardHTML).join('');
+      }
+    }
+
+    function renderFavorites() {
+      const favItems = state.items.filter(item => state.favorites.includes(item.id));
+      const grid = document.getElementById('favoritesGrid');
+      const empty = document.getElementById('emptyFavorites');
+      document.getElementById('favCountText').textContent = `${favItems.length} salvati`;
+
+      if (favItems.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+      } else {
+        empty.classList.add('hidden');
+        grid.innerHTML = favItems.map(createCardHTML).join('');
+      }
+    }
+
+    function renderMessagesList() {
+      const chatList = Object.values(state.chats);
+      const listEl = document.getElementById('chatsList');
+      const emptyEl = document.getElementById('emptyMessages');
+
+      if (chatList.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.innerHTML = chatList.map(chat => {
+        const last = chat.messages[chat.messages.length - 1];
+        const thumb = chat.itemImage || 'https://placehold.co/100x100/e5f3f4/007782?text=R';
+        return `
+          <div onclick="openChatModal('${escapeHtml(chat.itemId)}')" class="bg-white p-3 rounded-2xl border border-gray-100 shadow-2xs hover:border-brand/40 transition flex items-center gap-3 cursor-pointer active:scale-[0.99]">
+            <img src="${escapeHtml(thumb)}" alt="" onerror="this.onerror=null;this.src='https://placehold.co/100x100/e5f3f4/007782?text=R';" class="w-14 h-14 rounded-xl object-cover bg-gray-100 shrink-0" />
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-sm font-bold text-gray-900 truncate">${escapeHtml(chat.seller)}</p>
+                <span class="text-[11px] text-gray-400 shrink-0">${last ? escapeHtml(last.time) : ''}</span>
+              </div>
+              <p class="text-xs font-semibold text-brand truncate">${escapeHtml(chat.itemTitle)} • ${formatPrice(chat.itemPrice)}</p>
+              <p class="text-xs text-gray-500 truncate mt-0.5">${last ? (last.sender === 'me' ? 'Tu: ' : '') + escapeHtml(last.text) : 'Apri conversazione'}</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateBadges() {
+      const favBadge = document.getElementById('favBadge');
+      const validFavs = state.items.filter(item => state.favorites.includes(item.id)).length;
+      if (validFavs > 0) {
+        favBadge.textContent = validFavs;
+        favBadge.classList.remove('hidden');
+      } else {
+        favBadge.classList.add('hidden');
+      }
+
+      const msgBadge = document.getElementById('msgBadge');
+      const chatCount = Object.keys(state.chats).length;
+      if (chatCount > 0) {
+        msgBadge.textContent = chatCount;
+        msgBadge.classList.remove('hidden');
+      } else {
+        msgBadge.classList.add('hidden');
+      }
+    }
+
+    function refreshAllViews() {
+      renderExplore();
+      renderFavorites();
+      renderMessagesList();
+      updateBadges();
+    }
+
+    // =====================================================================
+    // 6. NAVIGAZIONE E INTERAZIONI FILTRI
+    // =====================================================================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.getElementById('view-explore').classList.toggle('hidden', tab !== 'explore');
+      document.getElementById('view-favorites').classList.toggle('hidden', tab !== 'favorites');
+      document.getElementById('view-messages').classList.toggle('hidden', tab !== 'messages');
+      document.getElementById('filterBar').classList.toggle('hidden', tab !== 'explore');
+
+      ['explore', 'favorites', 'messages'].forEach(t => {
+        const btn = document.getElementById(`nav-${t}`);
+        if (t === tab) {
+          btn.classList.add('text-brand', 'font-bold');
+          btn.classList.remove('text-gray-500');
+        } else {
+          btn.classList.remove('text-brand', 'font-bold');
+          btn.classList.add('text-gray-500');
+        }
+      });
+
+      refreshAllViews();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function selectCategory(cat) {
+      state.selectedCategory = cat;
+      renderCategoryChips();
+      renderExplore();
+    }
+
+    function handleSearch(val) {
+      state.searchQuery = val;
+      document.getElementById('clearSearchBtn').classList.toggle('hidden', val.length === 0);
+      if (state.activeTab !== 'explore') {
+        switchTab('explore');
+      } else {
+        renderExplore();
+      }
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('searchInput');
+      input.value = '';
+      handleSearch('');
+      input.focus();
+    }
+
+    function handleSort(val) {
+      state.sortBy = val;
+      renderExplore();
+    }
+
+    function resetFilters() {
+      state.selectedCategory = 'Tutti';
+      state.searchQuery = '';
+      state.sortBy = 'newest';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('sortSelect').value = 'newest';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      renderCategoryChips();
+      renderExplore();
+    }
+
+    // =====================================================================
+    // 7. PREFERITI E MODALE DETTAGLIO
+    // =====================================================================
+    function toggleFavorite(itemId) {
+      const idx = state.favorites.indexOf(itemId);
+      if (idx === -1) {
+        state.favorites.push(itemId);
+        showToast('Aggiunto ai preferiti');
+      } else {
+        state.favorites.splice(idx, 1);
+        showToast('Rimosso dai preferiti');
+      }
+      saveFavorites();
+      refreshAllViews();
+      if (state.currentDetailId === itemId) {
+        updateDetailFavButton(itemId);
+      }
+    }
+
+    function toggleDetailFavorite() {
+      if (state.currentDetailId) toggleFavorite(state.currentDetailId);
+    }
+
+    function updateDetailFavButton(itemId) {
+      const isFav = state.favorites.includes(itemId);
+      const icon = document.getElementById('detailFavIcon');
+      const label = document.getElementById('detailFavLabel');
+      if (isFav) {
+        icon.classList.remove('text-gray-400');
+        icon.classList.add('text-rose-500', 'fill-rose-500');
+        label.textContent = 'Salvato';
+      } else {
+        icon.classList.add('text-gray-400');
+        icon.classList.remove('text-rose-500', 'fill-rose-500');
+        label.textContent = 'Salva';
+      }
+    }
+
+    function openDetailModal(itemId) {
+      const item = state.items.find(i => i.id === itemId);
+      if (!item) return;
+
+      state.currentDetailId = itemId;
+      const fallbackUrl = `https://placehold.co/600x450/e5f3f4/007782?text=${encodeURIComponent(item.category)}`;
+      const pricing = calculatePricingBreakdown(item.price);
+
+      document.getElementById('detailSellerAvatar').textContent = (item.seller || 'R').charAt(0).toUpperCase();
+      document.getElementById('detailSellerName').textContent = item.seller || 'Utente Rivendo';
+      document.getElementById('detailMetaLine').textContent = `${item.category} • ${formatRelativeDate(item.created_at)}`;
+      document.getElementById('detailImg').src = item.image_url || fallbackUrl;
+      document.getElementById('detailCategoryBadge').textContent = item.category;
+      document.getElementById('detailPrice').textContent = formatPrice(pricing.base);
+      document.getElementById('detailTotalBuyer').textContent = `Totale acquisto (con 5%): ${formatPrice(pricing.buyerTotal)}`;
+      document.getElementById('detailSummaryBase').textContent = formatPrice(pricing.base);
+      document.getElementById('detailSummaryFee').textContent = `+${formatPrice(pricing.fee)}`;
+      document.getElementById('detailSummaryTotal').textContent = formatPrice(pricing.buyerTotal);
+      document.getElementById('detailSummarySeller').textContent = formatPrice(pricing.sellerPayout);
+      document.getElementById('detailTitle').textContent = item.title;
+
+      const condBadge = document.getElementById('detailConditionBadge');
+      condBadge.textContent = item.condition;
+      condBadge.className = `text-xs font-semibold px-2.5 py-1 rounded-lg ${getConditionBadgeClass(item.condition)}`;
+
+      document.getElementById('detailDesc').textContent = item.description || 'Nessuna descrizione inserita dal venditore.';
+      updateDetailFavButton(itemId);
+
+      document.getElementById('detailModal').classList.remove('hidden');
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detailModal').classList.add('hidden');
+      state.currentDetailId = null;
+    }
+
+    // =====================================================================
+    // 8. PUBBLICAZIONE ANNUNCIO CON STORAGE + TABELLA SUPABASE
+    // =====================================================================
+    function updateSellFeePreview() {
+      const rawPrice = parseFloat(document.getElementById('itemPrice').value);
+      const pricing = calculatePricingBreakdown(rawPrice);
+      document.getElementById('sellPreviewBase').textContent = formatPrice(pricing.base);
+      document.getElementById('sellPreviewFee').textContent = `+${formatPrice(pricing.fee)}`;
+      document.getElementById('sellPreviewTotal').textContent = formatPrice(pricing.buyerTotal);
+      document.getElementById('sellPreviewSeller').textContent = formatPrice(pricing.sellerPayout);
+    }
+
+    function openSellModal() {
+      document.getElementById('sellForm').reset();
+      state.selectedFile = null;
+      state.previewDataUrl = '';
+      document.getElementById('photoPlaceholder').classList.remove('hidden');
+      document.getElementById('photoPreviewWrap').classList.add('hidden');
+      hidePublishStatus();
+      setPublishingState(false);
+      updateSellFeePreview();
+      document.getElementById('sellModal').classList.remove('hidden');
+    }
+
+    function closeSellModal() {
+      document.getElementById('sellModal').classList.add('hidden');
+    }
+
+    function setPublishingState(isBusy, labelText = 'Pubblica annuncio') {
+      const btn = document.getElementById('publishSubmitBtn');
+      const label = document.getElementById('publishBtnLabel');
+      btn.disabled = isBusy;
+      label.textContent = labelText;
+    }
+
+    function showPublishStatus(msg, isError = false) {
+      const box = document.getElementById('publishStatusBox');
+      box.textContent = msg;
+      box.className = `text-xs rounded-xl p-3 ${
+        isError ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-brand-soft text-brand border border-brand-light'
+      }`;
+      box.classList.remove('hidden');
+    }
+
+    function hidePublishStatus() {
+      const box = document.getElementById('publishStatusBox');
+      box.classList.add('hidden');
+      box.textContent = '';
+    }
+
+    function handlePhotoUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      state.selectedFile = file;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        state.previewDataUrl = e.target.result;
+        document.getElementById('photoPreviewImg').src = state.previewDataUrl;
+        const sizeKb = Math.round(file.size / 1024);
+        document.getElementById('photoFileMeta').textContent = `${file.name} (${sizeKb} KB)`;
+        document.getElementById('photoPlaceholder').classList.add('hidden');
+        document.getElementById('photoPreviewWrap').classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function submitNewItem(event) {
+      event.preventDefault();
+      hidePublishStatus();
+
+      const title = document.getElementById('itemTitle').value.trim();
+      const price = parseFloat(document.getElementById('itemPrice').value);
+      const category = document.getElementById('itemCategory').value;
+      const condition = document.getElementById('itemCondition').value;
+      const seller = (document.getElementById('itemSeller').value || '').trim() || 'Utente Rivendo';
+      const description = (document.getElementById('itemDesc').value || '').trim();
+
+      if (!title || Number.isNaN(price) || price <= 0) {
+        showPublishStatus('Inserisci un titolo e un prezzo valido.', true);
+        return;
+      }
+
+      setPublishingState(true, 'Caricamento foto e pubblicazione...');
+
+      let imageUrl = '';
+      let uploadWarning = '';
+
+      if (state.selectedFile) {
+        try {
+          imageUrl = await uploadImageToSupabaseStorage(state.selectedFile);
+        } catch (err) {
+          console.warn('Errore upload foto su Storage:', err);
+          uploadWarning = `Foto non caricata su Storage (${err.message}). `;
+          imageUrl = state.previewDataUrl || '';
+        }
+      }
+
+      if (!imageUrl) {
+        imageUrl = `https://placehold.co/600x600/e5f3f4/007782?text=${encodeURIComponent(category)}`;
+      }
+
+      const dbPayload = {
+        titolo: title,
+        prezzo: price,
+        categoria: category,
+        condizione: condition,
+        descrizione: description,
+        immagine_url: imageUrl,
+        venditore: seller
+      };
+
+      try {
+        const createdItem = await insertListingIntoSupabase(dbPayload);
+        state.items.unshift(createdItem);
+        saveLocalFallbackItems(state.items);
+        setSyncBadge('synced');
+        closeSellModal();
+        resetFilters();
+        switchTab('explore');
+        showToast(uploadWarning ? 'Annuncio salvato (controlla policy bucket foto)' : 'Annuncio pubblicato su Supabase!');
+      } catch (err) {
+        console.warn('Fallback salvataggio locale annuncio:', err);
+        const localItem = {
+          id: 'local-' + Date.now(),
+          title,
+          price,
+          category,
+          condition,
+          description,
+          image_url: state.previewDataUrl || imageUrl,
+          seller,
+          created_at: new Date().toISOString(),
+          isLocalOnly: true
+        };
+        state.items.unshift(localItem);
+        saveLocalFallbackItems(state.items);
+        setSyncBadge(
+          'offline-fallback',
+          `${uploadWarning}Salvataggio su tabella non riuscito (${err.message}). L'annuncio è visibile in locale; verifica le policy RLS/INSERT della tabella "annunci".`
+        );
+        closeSellModal();
+        resetFilters();
+        switchTab('explore');
+        showToast('Salvato in locale (verifica policy Supabase)');
+      } finally {
+        setPublishingState(false);
+      }
+    }
+
+    // =====================================================================
+    // 9. CHAT, OFFERTE E RIEPILOGO 5%
+    // =====================================================================
+    function extractOfferAmountFromText(text) {
+      if (!text) return null;
+      const match = String(text).replace(',', '.').match(/(\d+(?:\.\d{1,2})?)\s*€?/);
+      if (!match) return null;
+      const val = parseFloat(match[1]);
+      return Number.isFinite(val) && val > 0 ? roundEuro(val) : null;
+    }
+
+    function updateChatPricingSummary(baseAmount) {
+      const pricing = calculatePricingBreakdown(baseAmount);
+      document.getElementById('chatSumBase').textContent = formatPrice(pricing.base);
+      document.getElementById('chatSumFee').textContent = `+${formatPrice(pricing.fee)}`;
+      document.getElementById('chatSumTotal').textContent = formatPrice(pricing.buyerTotal);
+      document.getElementById('chatSumSeller').textContent = formatPrice(pricing.sellerPayout);
+    }
+
+    function openChatFromDetail(withOffer = false) {
+      const itemId = state.currentDetailId;
+      if (!itemId) return;
+      const item = state.items.find(i => i.id === itemId);
+      closeDetailModal();
+      openChatModal(itemId);
+
+      if (withOffer && item) {
+        const suggestedOffer = Math.max(0.5, roundEuro(item.price * 0.85));
+        const input = document.getElementById('chatInput');
+        input.value = `Ciao! Ti propongo un'offerta di ${formatPrice(suggestedOffer)} per "${item.title}".`;
+        updateChatPricingSummary(suggestedOffer);
+        input.focus();
+      }
+    }
+
+    function openChatModal(itemId) {
+      const item = state.items.find(i => i.id === itemId);
+      if (!item) return;
+
+      state.currentChatItemId = itemId;
+      if (!state.chats[itemId]) {
+        state.chats[itemId] = {
+          itemId: item.id,
+          seller: item.seller || 'Utente Rivendo',
+          itemTitle: item.title,
+          itemPrice: item.price,
+          itemImage: item.image_url || '',
+          messages: [
+            {
+              sender: 'seller',
+              text: `Ciao! Sono ${item.seller || 'il venditore'}. Scrivimi pure per dettagli o per fare un'offerta su "${item.title}".`,
+              time: getNowTime()
+            }
+          ]
+        };
+        saveChats();
+        updateBadges();
+      }
+
+      const chat = state.chats[itemId];
+      document.getElementById('chatItemThumb').src = chat.itemImage || 'https://placehold.co/100x100/e5f3f4/007782?text=R';
+      document.getElementById('chatSellerName').textContent = chat.seller;
+      document.getElementById('chatItemTitle').textContent = `${chat.itemTitle} • ${formatPrice(chat.itemPrice)}`;
+      updateChatPricingSummary(chat.itemPrice);
+
+      renderChatMessages();
+      document.getElementById('chatModal').classList.remove('hidden');
+    }
+
+    function closeChatModal() {
+      document.getElementById('chatModal').classList.add('hidden');
+      state.currentChatItemId = null;
+      if (state.activeTab === 'messages') {
+        renderMessagesList();
+      }
+    }
+
+    function getNowTime() {
+      return new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderChatMessages() {
+      const chat = state.chats[state.currentChatItemId];
+      if (!chat) return;
+      const box = document.getElementById('chatMessagesBox');
+      box.innerHTML = chat.messages.map(m => {
+        const isMe = m.sender === 'me';
+        return `
+          <div class="flex ${isMe ? 'justify-end' : 'justify-start'}">
+            <div class="max-w-[82%] px-3.5 py-2.5 rounded-2xl text-sm shadow-2xs ${
+              isMe
+                ? 'bg-brand text-white rounded-br-sm'
+                : 'bg-white text-gray-800 border border-gray-100 rounded-bl-sm'
+            }">
+              <p class="leading-snug">${escapeHtml(m.text)}</p>
+              <p class="text-[10px] mt-1 text-right ${isMe ? 'text-white/75' : 'text-gray-400'}">${escapeHtml(m.time)}</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendQuickOffer() {
+      const chat = state.chats[state.currentChatItemId];
+      if (!chat) return;
+      const offer = Math.max(0.5, roundEuro(chat.itemPrice * 0.85));
+      const pricing = calculatePricingBreakdown(offer);
+      updateChatPricingSummary(offer);
+      appendUserMessage(`Ciao! Ti offro ${formatPrice(offer)} (totale acquisto ${formatPrice(pricing.buyerTotal)} con 5%).`);
+    }
+
+    function sendQuickMessage(text) {
+      appendUserMessage(text);
+    }
+
+    function handleChatSubmit(event) {
+      event.preventDefault();
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+      const parsedOffer = extractOfferAmountFromText(text);
+      if (parsedOffer && (text.toLowerCase().includes('offr') || text.includes('€'))) {
+        updateChatPricingSummary(parsedOffer);
+      }
+      input.value = '';
+      appendUserMessage(text);
+    }
+
+    function appendUserMessage(text) {
+      const itemId = state.currentChatItemId;
+      if (!itemId || !state.chats[itemId]) return;
+
+      state.chats[itemId].messages.push({
+        sender: 'me',
+        text,
+        time: getNowTime()
+      });
+      saveChats();
+      updateBadges();
+      renderChatMessages();
+
+      setTimeout(() => {
+        if (!state.chats[itemId]) return;
+        const reply = buildSimulatedReply(text, state.chats[itemId]);
+        state.chats[itemId].messages.push({
+          sender: 'seller',
+          text: reply,
+          time: getNowTime()
+        });
+        saveChats();
+        if (state.currentChatItemId === itemId) {
+          renderChatMessages();
+        }
+        if (state.activeTab === 'messages') {
+          renderMessagesList();
+        }
+      }, 750);
+    }
+
+    function buildSimulatedReply(userText, chat) {
+      const q = userText.toLowerCase();
+      if (q.includes('offro') || q.includes('offerta') || q.includes('€') || q.includes('trattabil')) {
+        const counterBase = Math.max(0.5, roundEuro(chat.itemPrice * 0.9));
+        const counterPricing = calculatePricingBreakdown(counterBase);
+        return `Grazie per l'offerta! Posso scendere a ${formatPrice(counterBase)} (totale acquisto ${formatPrice(counterPricing.buyerTotal)} con il 5%).`;
+      }
+      if (q.includes('disponibil')) {
+        return 'Sì, l’articolo è ancora disponibile! Fammi sapere se hai altre domande.';
+      }
+      return 'Ricevuto! Scrivimi pure quando vuoi metterci d’accordo.';
+    }
+
+    // =====================================================================
+    // 10. AVVIO APPLICAZIONE
+    // =====================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadPersistedUserData();
+      renderCategoryChips();
+      state.items = getLocalFallbackItems();
+      refreshAllViews();
+      syncListingsFromSupabase(false);
+    });
+  </script>
+</body>
+</html>
